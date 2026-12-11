@@ -1,0 +1,41 @@
+# Docker runs the database. You run the application yourself.
+#
+# That split is deliberate. Putting the app in a container too means every
+# code change needs a rebuild, and "why can my container not see localhost"
+# is the single most common thing to lose an afternoon to. The database is
+# the part that is genuinely annoying to install by hand, so that is the
+# part Docker does.
+#
+#   docker compose up -d       start it, in the background
+#   docker compose ps          is it healthy yet
+#   docker compose logs db     what is it saying
+#   docker compose down        stop it, keep the data
+#   docker compose down -v     stop it and throw the data away
+#
+# Note the ports line: 5433 on your machine, 5432 inside the container.
+# If you already have Postgres installed it owns 5432, and mapping to 5433
+# means the two do not fight. That is why the connection string below says
+# 5433 and the container does not.
+
+services:
+  db:
+    image: postgres:16
+    container_name: triage-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: triage
+      POSTGRES_PASSWORD: triage
+      POSTGRES_DB: triage
+    ports:
+      - "5433:5432"
+    volumes:
+      - triage-data:/var/lib/postgresql/data
+    healthcheck:
+      # compose waits for this before calling the service healthy
+      test: ["CMD-SHELL", "pg_isready -U triage -d triage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  triage-data:
