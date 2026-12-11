@@ -1,0 +1,27 @@
+# A key must never reach a commit. This file is the safety net, not the plan.
+.env
+.env.*
+!.env.example
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# The database file from Option B
+*.db
+*.sqlite3
+
+# Local testing only, not part of the project
+frontend/_vendor_test/
+frontend/_test.html
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
