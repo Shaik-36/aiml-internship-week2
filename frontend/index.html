@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket Triage Desk</title>
+<link rel="stylesheet" href="styles.css">
+
+<!-- React itself, and Babel to turn the JSX in app.jsx into plain JavaScript
+     in the browser. A real production app compiles the JSX ahead of time
+     instead, but this way the whole thing runs with no build step, which is
+     what lets it work inside Colab as well as on your laptop. -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <div id="root">
+    <p class="loading">Loading. If this never changes, open the browser console and look for a red error.</p>
+  </div>
+  <script type="text/babel" src="app.jsx"></script>
+</body>
+</html>
