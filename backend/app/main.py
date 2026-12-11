@@ -1,0 +1,167 @@
+"""The ticket triage API.
+
+Run it:      uvicorn app.main:app --reload --port 8000
+Then open:   http://localhost:8000
+
+The frontend is served by this same server, so there is one port, one
+origin and no CORS to configure. The React code lives in ../frontend.
+"""
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .db import Ticket, create_tables, get_session
+from .schemas import NewTicket, TicketOut, TicketUpdate
+from .seed_data import TRAINING
+from .triage import build_triager, guess_priority
+
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+
+triager = build_triager()
+
+
+def starter_tickets(per_category: int = 3) -> list[tuple[str, str, str]]:
+    """A few from every category, so the demo page is not all one colour."""
+    seen: dict[str, int] = {}
+    chosen = []
+    for title, body, category in TRAINING:
+        if seen.get(category, 0) < per_category:
+            seen[category] = seen.get(category, 0) + 1
+            chosen.append((title, body, category))
+    return chosen
+
+
+def seed_if_empty(session: Session) -> int:
+    """Put a handful of tickets in so the page is never empty on first run."""
+    if session.scalar(select(Ticket).limit(1)):
+        return 0
+    rows = starter_tickets()
+    for title, body, category in rows:
+        session.add(Ticket(
+            title=title, body=body, category=category, triaged_by="seed",
+            priority=guess_priority(title, body, category),
+        ))
+    session.commit()
+    return len(rows)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    from .db import SessionLocal
+    with SessionLocal() as session:
+        added = seed_if_empty(session)
+    if added:
+        print(f"Seeded {added} tickets. Triage mode: {triager.name}")
+    yield
+
+
+app = FastAPI(title="Ticket Triage Desk", lifespan=lifespan)
+
+
+@app.exception_handler(Exception)
+async def unhandled(request, exc):
+    """Never show a stack trace to the browser, but do say something useful."""
+    return JSONResponse(status_code=500,
+                        content={"detail": f"{type(exc).__name__}: {exc}"})
+
+
+@app.get("/api/health")
+def health(session: Session = Depends(get_session)):
+    return {
+        "status": "ok",
+        "tickets": session.scalar(select(func.count()).select_from(Ticket)),
+        "triage_mode": triager.name,
+        "database": os.environ.get("DATABASE_URL", "sqlite+pysqlite:///:memory:").split("://")[0],
+    }
+
+
+@app.get("/api/tickets", response_model=list[TicketOut])
+def list_tickets(status: Optional[str] = None, category: Optional[str] = None,
+                 session: Session = Depends(get_session)):
+    query = select(Ticket).order_by(Ticket.id)
+    if status:
+        query = query.where(Ticket.status == status)
+    if category:
+        query = query.where(Ticket.category == category)
+    return [t.as_dict() for t in session.scalars(query).all()]
+
+
+@app.post("/api/tickets", response_model=TicketOut, status_code=201)
+def create_ticket(payload: NewTicket, session: Session = Depends(get_session)):
+    category = triager.categorise(payload.title, payload.body)
+    ticket = Ticket(
+        title=payload.title,
+        body=payload.body,
+        category=category,
+        triaged_by=triager.name,
+        priority=payload.priority or guess_priority(payload.title, payload.body, category),
+    )
+    session.add(ticket)
+    session.commit()
+    return ticket.as_dict()
+
+
+@app.get("/api/tickets/{ticket_id}", response_model=TicketOut)
+def get_ticket(ticket_id: int, session: Session = Depends(get_session)):
+    ticket = session.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail=f"No ticket with id {ticket_id}")
+    return ticket.as_dict()
+
+
+@app.patch("/api/tickets/{ticket_id}", response_model=TicketOut)
+def update_ticket(ticket_id: int, payload: TicketUpdate,
+                  session: Session = Depends(get_session)):
+    ticket = session.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail=f"No ticket with id {ticket_id}")
+    changes = payload.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(status_code=400, detail="Send at least one field to change")
+    for field, value in changes.items():
+        setattr(ticket, field, value)
+        if field == "category":
+            ticket.triaged_by = "human"
+    session.commit()
+    return ticket.as_dict()
+
+
+@app.post("/api/tickets/{ticket_id}/retriage", response_model=TicketOut)
+def retriage(ticket_id: int, session: Session = Depends(get_session)):
+    ticket = session.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail=f"No ticket with id {ticket_id}")
+    ticket.category = triager.categorise(ticket.title, ticket.body)
+    ticket.triaged_by = triager.name
+    ticket.priority = guess_priority(ticket.title, ticket.body, ticket.category)
+    session.commit()
+    return ticket.as_dict()
+
+
+# ---------------------------------------------------------------------------
+# TICKET: there is no /api/stats route yet.
+#
+# The dashboard at the top of the page asks for it and gets a 404, so the
+# counters stay at zero. Your job this week is to add it, with help from an
+# AI assistant, and then check what the assistant actually wrote.
+#
+# It should answer with something like:
+#   {"total": 12, "by_status": {"open": 9, ...}, "by_category": {"bug": 3, ...}}
+#
+# Two things worth doing after the assistant hands you code:
+#   1. Count the tickets yourself and see whether the numbers agree.
+#   2. Ask whether it counted in Python or in the database, and why that
+#      matters once there are a hundred thousand rows.
+# ---------------------------------------------------------------------------
+
+
+if FRONTEND.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND), html=True), name="frontend")
