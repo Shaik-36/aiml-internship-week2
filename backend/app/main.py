@@ -163,5 +163,16 @@ def retriage(ticket_id: int, session: Session = Depends(get_session)):
 # ---------------------------------------------------------------------------
 
 
+# The page itself, and the files it loads.
+#
+# Note that the static files are mounted at /static rather than at /. A mount
+# at / matches every path, and routes are tried in the order they were added,
+# so anything registered after it would never be reached. That would include
+# the route you are about to write. Mounting under a prefix and giving the
+# page its own exact route keeps / free for the API.
 if FRONTEND.is_dir():
-    app.mount("/", StaticFiles(directory=str(FRONTEND), html=True), name="frontend")
+    app.mount("/static", StaticFiles(directory=str(FRONTEND)), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(FRONTEND / "index.html")
