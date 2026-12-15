@@ -20,10 +20,6 @@ jobs:
       - name: Install
         run: pip install -r backend/requirements.txt
 
-      - name: Run the tests
-        working-directory: backend
-        run: python -m pytest -q
-
       - name: Check nothing that looks like a key got committed
         run: |
           if git grep -nE 'gsk_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}' -- . ':!.github/workflows/ci.yml'; then
@@ -31,3 +27,7 @@ jobs:
             exit 1
           fi
           echo "No key patterns found."
+
+      - name: Run the tests
+        working-directory: backend
+        run: python -m pytest -q
