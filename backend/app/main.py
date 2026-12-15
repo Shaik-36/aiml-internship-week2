@@ -7,17 +7,20 @@ The frontend is served by this same server, so there is one port, one
 origin and no CORS to configure. The React code lives in ../frontend.
 """
 import os
+import time
+from datetime import datetime, timezone, timedelta
+from statistics import median
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .db import Ticket, create_tables, get_session
+from .db import Ticket, RequestMetric, SessionLocal, create_tables, get_session
 from .schemas import NewTicket, TicketOut, TicketUpdate
 from .seed_data import TRAINING
 from .triage import build_triager, guess_priority
@@ -64,7 +67,44 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Ticket Triage Desk", lifespan=lifespan)
+@app.middleware("http")
+async def track_requests(request: Request, call_next):
+    start_time = time.perf_counter()
+    status_code = 500
 
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+
+    finally:
+        duration_ms = (time.perf_counter() - start_time) * 1000
+
+        if request.url.path.startswith("/api/") and request.url.path != "/api/metrics":
+            refused = 400 <= status_code < 500
+
+            if status_code >= 500:
+                failure_stage = "api_request"
+            elif refused:
+                failure_stage = "request_validation"
+            else:
+                failure_stage = None
+
+            try:
+                with SessionLocal() as session:
+                    metric = RequestMetric(
+                        created_at=datetime.now(timezone.utc),
+                        duration_ms=duration_ms,
+                        status_code=status_code,
+                        refused=refused,
+                        failure_stage=failure_stage,
+                        tokens_used=0,
+                        estimated_cost_usd=0.0,
+                    )
+                    session.add(metric)
+                    session.commit()
+            except Exception as exc:
+                print(f"Request metric recording failed: {exc}")
 
 @app.exception_handler(Exception)
 async def unhandled(request, exc):
@@ -142,7 +182,66 @@ def create_ticket(payload: NewTicket, session: Session = Depends(get_session)):
     session.commit()
     return ticket.as_dict()
 
+@app.get("/api/metrics")
+def get_metrics(session: Session = Depends(get_session)):
+    now = datetime.now(timezone.utc)
+    one_hour_ago = now - timedelta(hours=1)
+    one_day_ago = now - timedelta(days=1)
 
+    # Retrieve requests from the last 24 hours.
+    records = session.scalars(
+        select(RequestMetric)
+        .where(RequestMetric.created_at >= one_day_ago)
+        .order_by(RequestMetric.created_at)
+    ).all()
+
+    last_hour = [
+        r for r in records if r.created_at >= one_hour_ago
+    ]
+
+    refused = [r for r in records if r.refused]
+
+    failure_stages = {}
+    for record in records:
+        if record.failure_stage:
+            failure_stages[record.failure_stage] = (
+                failure_stages.get(record.failure_stage, 0) + 1
+            )
+
+    durations = sorted(r.duration_ms for r in records)
+
+    def percentile(values, percentile_value):
+        if not values:
+            return 0
+        index = int((len(values) - 1) * percentile_value)
+        return round(values[index], 2)
+
+    refusal_rate = (
+        round(len(refused) / len(records) * 100, 2)
+        if records else 0
+    )
+
+    return {
+        "requests": {
+            "last_hour": len(last_hour),
+            "last_24_hours": len(records),
+        },
+        "refusals": {
+            "count": len(refused),
+            "percentage": refusal_rate,
+            "failure_stages": failure_stages,
+        },
+        "response_time_ms": {
+            "median": round(median(durations), 2) if durations else 0,
+            "p95": percentile(durations, 0.95),
+        },
+        "tokens": {
+            "total": sum(r.tokens_used or 0 for r in records),
+        },
+        "approximate_cost_usd": round(
+            sum(r.estimated_cost_usd or 0 for r in records), 6
+        ),
+    }
 @app.get("/api/tickets/{ticket_id}", response_model=TicketOut)
 def get_ticket(ticket_id: int, session: Session = Depends(get_session)):
     ticket = session.get(Ticket, ticket_id)
