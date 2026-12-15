@@ -82,7 +82,41 @@ def health(session: Session = Depends(get_session)):
         "database": os.environ.get("DATABASE_URL", "sqlite+pysqlite:///:memory:").split("://")[0],
     }
 
+@app.get("/api/stats")
+def get_stats(session: Session = Depends(get_session)):
+    total = session.scalar(
+        select(func.count()).select_from(Ticket)
+    )
 
+    status_results = session.execute(
+        select(Ticket.status, func.count())
+        .group_by(Ticket.status)
+    ).all()
+
+    category_results = session.execute(
+        select(Ticket.category, func.count())
+        .group_by(Ticket.category)
+    ).all()
+
+    by_status = {
+        "open": 0,
+        "pending": 0,
+        "closed": 0,
+    }
+
+    for status, count in status_results:
+        by_status[status] = count
+
+    by_category = {
+        category: count
+        for category, count in category_results
+    }
+
+    return {
+        "total": total,
+        "by_status": by_status,
+        "by_category": by_category,
+    }
 @app.get("/api/tickets", response_model=list[TicketOut])
 def list_tickets(status: Optional[str] = None, category: Optional[str] = None,
                  session: Session = Depends(get_session)):

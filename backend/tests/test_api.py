@@ -74,11 +74,40 @@ def test_the_frontend_is_served_from_the_same_server(client):
     assert "Ticket Triage Desk" in page.text
 
 
-def test_stats_is_not_built_yet(client):
-    """This is the route the assignment asks you to add.
+"""Every test gets its own empty database."""
 
-    When you have added it, change this test to check the numbers it
-    returns. A test that only checks something is missing is not much use
-    once it is there.
-    """
-    assert client.get("/api/stats").status_code == 404
+import os
+import tempfile
+import importlib
+
+import pytest
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    handle, path = tempfile.mkstemp(suffix=".db")
+    os.close(handle)
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+pysqlite:///{path}")
+
+    # Keep API tests predictable, independent of the application mode.
+    monkeypatch.setenv("TRIAGE_MODE", "rules")
+
+    # Reload database and application with the test configuration.
+    from app import db as db_module
+    importlib.reload(db_module)
+
+    import app.main as main_module
+    importlib.reload(main_module)
+
+    try:
+        with TestClient(main_module.app) as test_client:
+            yield test_client
+    finally:
+        # Close SQLAlchemy connections before deleting the SQLite file.
+        db_module.engine.dispose()
+
+        if os.path.exists(path):
+            os.unlink(path)

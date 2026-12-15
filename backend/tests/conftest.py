@@ -1,15 +1,10 @@
-"""Every test gets its own empty database.
+"""Every test gets its own empty database."""
 
-Setting DATABASE_URL before app.db is imported is the whole trick. If you
-import the app first, the engine is already pointing at whatever the
-environment said at that moment, and the setting below arrives too late.
-"""
 import os
 import tempfile
+import importlib
 
 import pytest
-
-os.environ.setdefault("TRIAGE_MODE", "rules")
 
 
 @pytest.fixture()
@@ -18,16 +13,25 @@ def client(monkeypatch):
 
     handle, path = tempfile.mkstemp(suffix=".db")
     os.close(handle)
+
     monkeypatch.setenv("DATABASE_URL", f"sqlite+pysqlite:///{path}")
 
-    # Rebuild the module so it picks up the url above.
-    import importlib
+    # Keep API tests predictable, independent of the application mode.
+    monkeypatch.setenv("TRIAGE_MODE", "rules")
+
+    # Reload database and application with the test configuration.
     from app import db as db_module
     importlib.reload(db_module)
+
     import app.main as main_module
     importlib.reload(main_module)
 
-    with TestClient(main_module.app) as test_client:
-        yield test_client
+    try:
+        with TestClient(main_module.app) as test_client:
+            yield test_client
+    finally:
+        # Close SQLAlchemy connections before deleting the SQLite file.
+        db_module.engine.dispose()
 
-    os.unlink(path)
+        if os.path.exists(path):
+            os.unlink(path)

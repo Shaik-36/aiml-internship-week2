@@ -84,8 +84,13 @@ class ModelTriager:
         from sklearn.pipeline import make_pipeline
 
         self.pipeline = make_pipeline(
-            TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, min_df=1),
-            LogisticRegression(max_iter=1000, C=5.0),
+            TfidfVectorizer(
+                analyzer="char_wb",
+                ngram_range=(3, 5),
+                sublinear_tf=True,
+                min_df=1,
+            ),
+            LogisticRegression(max_iter=1000, C=1.0),
         )
         x = [f"{t} {b}" for t, b, _ in TRAINING]
         y = [c for _, _, c in TRAINING]
