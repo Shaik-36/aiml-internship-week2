@@ -1,0 +1,44 @@
+
+==============================================================
+  rules
+==============================================================
+  on tickets it was built from :  82.0%  (50 tickets)
+  on tickets it has never seen :  68.0%  (25 tickets)
+  gap                          :  14.0%
+
+  where it goes wrong on unseen tickets
+  truth \ guess      billing    access       bug   feature     howto  unsorted
+  billing                 5         .         .         .         .         .
+  access                  .         4         .         .         .         1
+  bug                     .         .         3         .         .         2
+  feature                 .         1         .         2         .         2
+  howto                   .         2         .         .         3         .
+
+  weakest category: feature (2/5 right)
+
+==============================================================
+  model
+==============================================================
+  on tickets it was built from : 100.0%  (50 tickets)
+  on tickets it has never seen :  76.0%  (25 tickets)
+  gap                          :  24.0%
+  A gap this wide means it has partly memorised rather than learned.
+
+  where it goes wrong on unseen tickets
+  truth \ guess      billing    access       bug   feature     howto  unsorted
+  billing                 4         .         .         .         1         .
+  access                  .         3         .         2         .         .
+  bug                     .         1         3         1         .         .
+  feature                 .         1         .         4         .         .
+  howto                   .         .         .         .         5         .
+
+  weakest category: access (3/5 right)
+
+==============================================================
+  side by side, on unseen tickets
+==============================================================
+  model       76.0%
+  rules       68.0%
+
+  difference: 8.0% on 25 tickets, which is 2 ticket(s).
+  Ask yourself whether that is a real improvement or noise.

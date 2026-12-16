@@ -25,3 +25,5 @@ frontend/_test.html
 Thumbs.db
 .vscode/
 .idea/
+.neon
+node_modules/

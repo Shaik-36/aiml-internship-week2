@@ -11,6 +11,55 @@ def test_seed_tickets_are_listed(client):
     assert all(t["triaged_by"] == "seed" for t in tickets)
 
 
+def test_stats_returns_expected_count(client):
+    response = client.get("/api/stats")
+
+    assert response.status_code == 200
+
+    stats = response.json()
+
+    assert stats["total"] == 15
+    assert stats["by_status"] == {
+        "open": 15,
+        "pending": 0,
+        "closed": 0
+    }
+    assert stats["by_category"] == {
+        "feature": 3,
+        "howto": 3,
+        "billing": 3,
+        "access": 3,
+        "bug": 3
+    }
+
+def test_metrics_works_with_sqlite_timezone_timestamps(client):
+    from datetime import datetime, timezone
+    from app.db import RequestMetric, SessionLocal
+
+    session = SessionLocal()
+    try:
+        session.add(RequestMetric(
+            created_at=datetime.now(timezone.utc),
+            duration_ms=125.5,
+            status_code=200,
+            refused=False,
+            failure_stage=None,
+            tokens_used=0,
+            estimated_cost_usd=0.0,
+        ))
+        session.commit()
+    finally:
+        session.close()
+
+    response = client.get("/api/metrics")
+
+    assert response.status_code == 200
+
+    metrics = response.json()
+    assert metrics["requests"]["last_hour"] == 1
+    assert metrics["requests"]["last_24_hours"] == 1
+    assert metrics["response_time_ms"]["median"] == 125.5
+
 def test_creating_a_ticket_sorts_it(client):
     response = client.post("/api/tickets", json={
         "title": "Refund has not arrived yet",
@@ -29,8 +78,16 @@ def test_a_title_that_is_too_short_is_refused(client):
 
 
 def test_filtering_by_status(client):
-    created = client.post("/api/tickets", json={"title": "Something to close"}).json()
-    client.patch(f"/api/tickets/{created['id']}", json={"status": "closed"})
+    created = client.post(
+        "/api/tickets",
+        json={"title": "Something to close"}
+    ).json()
+
+    client.patch(
+        f"/api/tickets/{created['id']}",
+        json={"status": "closed"}
+    )
+
     closed = client.get("/api/tickets?status=closed").json()
     assert [t["id"] for t in closed] == [created["id"]]
 
@@ -58,12 +115,16 @@ def test_patching_nothing_is_an_error(client):
 
 
 def test_an_invalid_status_is_refused(client):
-    assert client.patch("/api/tickets/1", json={"status": "banana"}).status_code == 422
+    assert client.patch(
+        "/api/tickets/1",
+        json={"status": "banana"}
+    ).status_code == 422
 
 
 def test_retriage_puts_the_machine_back_in_charge(client):
     client.patch("/api/tickets/1", json={"category": "feature"})
     assert client.get("/api/tickets/1").json()["triaged_by"] == "human"
+
     again = client.post("/api/tickets/1/retriage").json()
     assert again["triaged_by"] == "rules"
 
@@ -72,13 +133,3 @@ def test_the_frontend_is_served_from_the_same_server(client):
     page = client.get("/")
     assert page.status_code == 200
     assert "Ticket Triage Desk" in page.text
-
-
-def test_stats_is_not_built_yet(client):
-    """This is the route the assignment asks you to add.
-
-    When you have added it, change this test to check the numbers it
-    returns. A test that only checks something is missing is not much use
-    once it is there.
-    """
-    assert client.get("/api/stats").status_code == 404
