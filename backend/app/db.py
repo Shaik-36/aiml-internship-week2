@@ -58,6 +58,8 @@ class RequestMetric(Base):
     )
     tokens_used: Mapped[int] = mapped_column(Integer, default=0)
     estimated_cost_usd: Mapped[float] = mapped_column(default=0.0)
+
+    
 class Ticket(Base):
     __tablename__ = "tickets"
 
