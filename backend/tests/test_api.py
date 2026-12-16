@@ -32,6 +32,33 @@ def test_stats_returns_expected_count(client):
         "bug": 3
     }
 
+def test_metrics_works_with_sqlite_timezone_timestamps(client):
+    from datetime import datetime, timezone
+    from app.db import RequestMetric, SessionLocal
+
+    session = SessionLocal()
+    try:
+        session.add(RequestMetric(
+            created_at=datetime.now(timezone.utc),
+            duration_ms=125.5,
+            status_code=200,
+            refused=False,
+            failure_stage=None,
+            tokens_used=0,
+            estimated_cost_usd=0.0,
+        ))
+        session.commit()
+    finally:
+        session.close()
+
+    response = client.get("/api/metrics")
+
+    assert response.status_code == 200
+
+    metrics = response.json()
+    assert metrics["requests"]["last_hour"] == 1
+    assert metrics["requests"]["last_24_hours"] == 1
+    assert metrics["response_time_ms"]["median"] == 125.5
 
 def test_creating_a_ticket_sorts_it(client):
     response = client.post("/api/tickets", json={

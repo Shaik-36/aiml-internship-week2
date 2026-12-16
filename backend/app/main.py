@@ -195,9 +195,11 @@ def get_metrics(session: Session = Depends(get_session)):
         .order_by(RequestMetric.created_at)
     ).all()
 
-    last_hour = [
-        r for r in records if r.created_at >= one_hour_ago
-    ]
+    last_hour = session.scalar(
+        select(func.count(RequestMetric.id)).where(
+            RequestMetric.created_at >= one_hour_ago
+        )
+    ) or 0
 
     refused = [r for r in records if r.refused]
 
@@ -223,7 +225,7 @@ def get_metrics(session: Session = Depends(get_session)):
 
     return {
         "requests": {
-            "last_hour": len(last_hour),
+            "last_hour": last_hour,
             "last_24_hours": len(records),
         },
         "refusals": {
