@@ -74,11 +74,19 @@ def test_the_frontend_is_served_from_the_same_server(client):
     assert "Ticket Triage Desk" in page.text
 
 
-def test_stats_is_not_built_yet(client):
-    """This is the route the assignment asks you to add.
+def test_stats_returns_ticket_counts(client):
+    response = client.get("/api/stats")
 
-    When you have added it, change this test to check the numbers it
-    returns. A test that only checks something is missing is not much use
-    once it is there.
-    """
-    assert client.get("/api/stats").status_code == 404
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total"] == 15
+    assert data["by_status"] == {"open": 15}
+    assert data["by_category"] == {
+        "feature": 3,
+        "howto": 3,
+        "billing": 3,
+        "access": 3,
+        "bug": 3,
+    }
