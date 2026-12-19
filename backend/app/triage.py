@@ -92,12 +92,12 @@ class ModelTriager:
             ),
             LogisticRegression(max_iter=1000, C=1.0),
         )
-        x = [f"{t} {b}" for t, b, _ in TRAINING]
+        x = [t for t, b, _ in TRAINING]
         y = [c for _, _, c in TRAINING]
         self.pipeline.fit(x, y)
 
     def categorise(self, title: str, body: str) -> str:
-        return str(self.pipeline.predict([f"{title} {body}"])[0])
+        return str(self.pipeline.predict([title])[0])
 
 
 class LlmTriager:

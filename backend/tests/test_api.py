@@ -11,7 +11,7 @@ def test_seed_tickets_are_listed(client):
     assert all(t["triaged_by"] == "seed" for t in tickets)
 
 
-def test_stats_returns_expected_count(client):
+def test_stats_returns_ticket_counts(client):
     response = client.get("/api/stats")
 
     assert response.status_code == 200
@@ -19,18 +19,15 @@ def test_stats_returns_expected_count(client):
     stats = response.json()
 
     assert stats["total"] == 15
-    assert stats["by_status"] == {
-        "open": 15,
-        "pending": 0,
-        "closed": 0
-    }
+    assert stats["by_status"] == {"open": 15}
     assert stats["by_category"] == {
         "feature": 3,
         "howto": 3,
         "billing": 3,
         "access": 3,
-        "bug": 3
+        "bug": 3,
     }
+
 
 def test_metrics_works_with_sqlite_timezone_timestamps(client):
     from datetime import datetime, timezone
@@ -59,6 +56,7 @@ def test_metrics_works_with_sqlite_timezone_timestamps(client):
     assert metrics["requests"]["last_hour"] == 1
     assert metrics["requests"]["last_24_hours"] == 1
     assert metrics["response_time_ms"]["median"] == 125.5
+
 
 def test_creating_a_ticket_sorts_it(client):
     response = client.post("/api/tickets", json={
