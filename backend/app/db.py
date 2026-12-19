@@ -43,7 +43,23 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 class Base(DeclarativeBase):
     pass
 
+class RequestMetric(Base):
+    __tablename__ = "request_metrics"
 
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[DateTime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    duration_ms: Mapped[float] = mapped_column(nullable=False)
+    status_code: Mapped[int] = mapped_column(Integer, nullable=False)
+    refused: Mapped[bool] = mapped_column(default=False, nullable=False)
+    failure_stage: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+    tokens_used: Mapped[int] = mapped_column(Integer, default=0)
+    estimated_cost_usd: Mapped[float] = mapped_column(default=0.0)
+
+    
 class Ticket(Base):
     __tablename__ = "tickets"
 
