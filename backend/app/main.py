@@ -170,6 +170,29 @@ def retriage(ticket_id: int, session: Session = Depends(get_session)):
 # so anything registered after it would never be reached. That would include
 # the route you are about to write. Mounting under a prefix and giving the
 # page its own exact route keeps / free for the API.
+
+@app.get("/api/stats")
+def stats(session: Session = Depends(get_session)):
+    total = session.scalar(
+        select(func.count()).select_from(Ticket)
+    )
+
+    status_rows = session.execute(
+        select(Ticket.status, func.count(Ticket.id))
+        .group_by(Ticket.status)
+    ).all()
+
+    category_rows = session.execute(
+        select(Ticket.category, func.count(Ticket.id))
+        .group_by(Ticket.category)
+    ).all()
+
+    return {
+        "total": total,
+        "by_status": {status: count for status, count in status_rows},
+        "by_category": {category: count for category, count in category_rows},
+    }
+
 if FRONTEND.is_dir():
     app.mount("/static", StaticFiles(directory=str(FRONTEND)), name="static")
 
