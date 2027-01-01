@@ -166,7 +166,20 @@ def list_tickets(status: Optional[str] = None, category: Optional[str] = None,
     if category:
         query = query.where(Ticket.category == category)
     return [t.as_dict() for t in session.scalars(query).all()]
+@app.get("/api/tickets/search")
+def search_tickets(q: str, session: Session = Depends(get_session)):
+    search_term = f"%{q.strip()}%"
 
+    query = (
+        select(Ticket)
+        .where(
+            Ticket.title.ilike(search_term)
+            | Ticket.body.ilike(search_term)
+        )
+        .order_by(Ticket.id)
+    )
+
+    return [t.as_dict() for t in session.scalars(query).all()]
 
 @app.post("/api/tickets", response_model=TicketOut, status_code=201)
 def create_ticket(payload: NewTicket, session: Session = Depends(get_session)):

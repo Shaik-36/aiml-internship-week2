@@ -133,3 +133,13 @@ def test_the_frontend_is_served_from_the_same_server(client):
     page = client.get("/")
     assert page.status_code == 200
     assert "Ticket Triage Desk" in page.text
+
+def test_search_tickets_finds_matching_title_or_body(client):
+    response = client.get("/api/tickets/search?q=invoice")
+
+    assert response.status_code == 200
+
+    tickets = response.json()
+
+    assert len(tickets) == 1
+    assert tickets[0]["title"] == "Invoice total looks wrong"
